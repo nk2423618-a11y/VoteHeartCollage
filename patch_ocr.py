@@ -285,6 +285,9 @@ print("Local nickname persistence and diagonal watermark patch applied")
 from pathlib import Path
 gp = Path("VoteHeartCollageAndroid/app/build.gradle.kts")
 gs = gp.read_text()
-gs = gs.replace('applicationId = "com.example.voteheart"', 'applicationId = "com.voteheart.collage"')
+import re
+gs, changed = re.subn(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.voteheart.collage.fresh20261213"', gs, count=1)
+if changed != 1:
+    raise SystemExit("applicationId not found or ambiguous; refusing to build")
 gp.write_text(gs)
 print("Fresh-install package ID configured")
