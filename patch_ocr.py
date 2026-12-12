@@ -219,3 +219,12 @@ if old_watermark not in s:
 s = s.replace(old_watermark, new_watermark, 1)
 p.write_text(s)
 print("Local nickname persistence and diagonal watermark patch applied")
+
+
+# Use a fresh package ID so this build installs as a separate app, not an update.
+from pathlib import Path
+gp = Path("VoteHeartCollageAndroid/app/build.gradle.kts")
+gs = gp.read_text()
+gs = gs.replace('applicationId = "com.example.voteheart"', 'applicationId = "com.voteheart.collage"')
+gp.write_text(gs)
+print("Fresh-install package ID configured")
