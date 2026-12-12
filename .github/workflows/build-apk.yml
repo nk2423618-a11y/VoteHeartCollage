@@ -5,6 +5,7 @@ on:
     paths:
       - 'VoteHeartCollageAndroid_Source_GitHubBuild.zip'
       - '.github/workflows/build-apk.yml'
+      - 'patch_ocr.py'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +18,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unpack Android project
         run: unzip -o VoteHeartCollageAndroid_Source_GitHubBuild.zip -d .
+      - name: Apply Korean OCR and number masking fix
+        run: python3 patch_ocr.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
