@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'VoteHeartCollageAndroid_Source_GitHubBuild.zip'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 permissions:
