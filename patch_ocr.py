@@ -101,32 +101,93 @@ mask = r'''    private fun maskText(bitmap: Bitmap, text: Text, names: List<Stri
         val output = bitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(output)
         val sticker = stickerBitmap ?: return output
-        val containsNumber = Regex(".*\\p{N}+.*")
+
+        // These names are always protected, even when OCR splits them into symbols.
+        val protectedWords = (names + listOf("밤비", "예준", "노아", "하민", "은호", "플레이브"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        // Recognize common Korean and numeric date formats without requiring a label.
+        val datePattern = Regex("(?:20\\d{2}\\s*[./년-]\\s*\\d{1,2}\\s*[./월-]\\s*\\d{1,2}\\s*일?|\\d{1,2}\\s*[./월-]\\s*\\d{1,2}\\s*일?)")
+
         for (block in text.textBlocks) {
             for (line in block.lines) {
-                val lineText = line.text
-                // Never mask an entire OCR line just because it contains a nickname.
-                // Mask only the individual OCR element when its text exactly matches
-                // a nickname entered by the user. If OCR splits a nickname into
-                // multiple elements, leave it for manual review rather than hiding
-                // unrelated neighboring words.
-                var maskedAnyElement = false
+                data class Glyph(val value: String, val box: android.graphics.Rect, val start: Int, val end: Int)
+                val glyphs = mutableListOf<Glyph>()
+                val joined = StringBuilder()
+
+                // Build one continuous text stream so names and dates still match
+                // when OCR divides them into several adjacent symbols/elements.
                 for (element in line.elements) {
-                    val hasNumber = containsNumber.matches(element.text)
-                    val elementText = element.text.trim()
-                    val hasNickname = names.any { name ->
-                        name.isNotBlank() && elementText.equals(name.trim(), ignoreCase = true)
-                    }
-                    if (hasNumber || hasNickname) {
-                        element.boundingBox?.let {
-                            drawSticker(canvas, sticker, it, output.width, output.height)
-                            maskedAnyElement = true
+                    for (symbol in element.symbols) {
+                        val value = symbol.text
+                        val box = symbol.boundingBox
+                        if (box != null) {
+                            val begin = joined.length
+                            joined.append(value)
+                            glyphs.add(Glyph(value, android.graphics.Rect(box), begin, joined.length))
+                        } else {
+                            joined.append(value)
                         }
                     }
                 }
-                if (containsNumber.matches(lineText) && !maskedAnyElement) {
-                    line.boundingBox?.let { drawSticker(canvas, sticker, it, output.width, output.height) }
+
+                val fullText = joined.toString()
+                val protectedRanges = mutableListOf<IntRange>()
+                for (word in protectedWords) {
+                    var from = 0
+                    while (from < fullText.length) {
+                        val found = fullText.indexOf(word, from, ignoreCase = true)
+                        if (found < 0) break
+                        protectedRanges.add(found until (found + word.length))
+                        from = found + word.length
+                    }
                 }
+                val dateRanges = datePattern.findAll(fullText)
+                    .map { it.range }
+                    .toList()
+                val hasProtectedNickname = protectedRanges.isNotEmpty()
+
+                fun isInRanges(start: Int, end: Int, ranges: List<IntRange>): Boolean {
+                    return ranges.any { range -> start <= range.last && end - 1 >= range.first }
+                }
+
+                // If a protected nickname occurs in this OCR line, hide all other
+                // recognized text in that line. Otherwise, hide numeric content only.
+                var pendingBox: android.graphics.Rect? = null
+                fun flushMask() {
+                    pendingBox?.let { drawSticker(canvas, sticker, it, output.width, output.height) }
+                    pendingBox = null
+                }
+
+                for (glyph in glyphs) {
+                    val isNickname = isInRanges(glyph.start, glyph.end, protectedRanges)
+                    val isDate = isInRanges(glyph.start, glyph.end, dateRanges)
+                    val hasDigit = glyph.value.any { it.isDigit() }
+                    val shouldMask = if (hasProtectedNickname) {
+                        !isNickname && !isDate
+                    } else {
+                        hasDigit && !isDate
+                    }
+
+                    if (shouldMask) {
+                        val current = pendingBox
+                        if (current == null) {
+                            pendingBox = android.graphics.Rect(glyph.box)
+                        } else if (kotlin.math.abs(current.centerY() - glyph.box.centerY()) <=
+                            maxOf(current.height(), glyph.box.height()) &&
+                            glyph.box.left <= current.right + maxOf(4, glyph.box.height() / 2)) {
+                            current.union(glyph.box)
+                        } else {
+                            flushMask()
+                            pendingBox = android.graphics.Rect(glyph.box)
+                        }
+                    } else {
+                        flushMask()
+                    }
+                }
+                flushMask()
             }
         }
         return output
