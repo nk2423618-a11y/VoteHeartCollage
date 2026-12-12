@@ -165,11 +165,9 @@ mask = r'''    private fun maskText(bitmap: Bitmap, text: Text, names: List<Stri
                     val isNickname = isInRanges(glyph.start, glyph.end, protectedRanges)
                     val isDate = isInRanges(glyph.start, glyph.end, dateRanges)
                     val hasDigit = glyph.value.any { it.isDigit() }
-                    val shouldMask = if (hasProtectedNickname) {
-                        !isNickname && !isDate
-                    } else {
-                        hasDigit && !isDate
-                    }
+                    // Always mask the nickname itself and numeric vote values.
+                    // Preserve recognized dates, even when a nickname is on the same line.
+                    val shouldMask = (isNickname || hasDigit) && !isDate
 
                     if (shouldMask) {
                         val current = pendingBox
