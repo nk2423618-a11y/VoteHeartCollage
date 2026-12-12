@@ -109,7 +109,7 @@ mask = r'''    private fun maskText(bitmap: Bitmap, text: Text, names: List<Stri
             .distinct()
 
         // Recognize common Korean and numeric date formats without requiring a label.
-        val datePattern = Regex("(?:20\\d{2}\\s*[./년-]\\s*\\d{1,2}\\s*[./월-]\\s*\\d{1,2}\\s*일?|\\d{1,2}\\s*[./월-]\\s*\\d{1,2}\\s*일?)")
+        val datePattern = Regex("(?:20\\d{2}\\s*[./년-]\\s*\\d{1,2}\\s*[./월-]\\s*\\d{1,2}\\s*일?|\\d{1,2}\\s*월\\s*\\d{1,2}\\s*일)")
 
         for (block in text.textBlocks) {
             for (line in block.lines) {
