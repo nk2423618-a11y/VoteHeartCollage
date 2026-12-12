@@ -137,3 +137,85 @@ mask = r'''    private fun maskText(bitmap: Bitmap, text: Text, names: List<Stri
 source = source[:start] + mask + source[end:]
 source_path.write_text(source)
 print("Korean OCR and numeric masking patch applied")
+
+
+# Persist nickname list locally and add a repeated diagonal watermark.
+from pathlib import Path
+p = Path("VoteHeartCollageAndroid/app/src/main/java/com/example/voteheart/MainActivity.kt")
+s = p.read_text()
+
+if "android.text.TextWatcher" not in s:
+    s = s.replace("import android.view.Gravity", "import android.text.TextWatcher\nimport android.view.Gravity")
+if "java.text.SimpleDateFormat" not in s:
+    s = s.replace("import java.util.Locale", "import java.text.SimpleDateFormat\nimport java.util.Date\nimport java.util.Locale")
+
+old = """        buildScreen()
+    }
+
+    private fun buildScreen()"""
+new = """        buildScreen()
+        val prefs = getSharedPreferences("voteheart_local_settings", MODE_PRIVATE)
+        nicknameInput.setText(prefs.getString("saved_nicknames", "") ?: "")
+        nicknameInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                prefs.edit().putString("saved_nicknames", s?.toString().orEmpty()).apply()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+    }
+
+    private fun buildScreen()"""
+if old not in s:
+    raise SystemExit("onCreate insertion point not found")
+s = s.replace(old, new, 1)
+
+s = s.replace(
+    '        val footer = if (watermark.isNotBlank()) 64 else 0',
+    '        val footer = 0',
+    1
+)
+
+old_watermark = """        if (watermark.isNotBlank()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.DKGRAY
+                textSize = 28f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(watermark, width / 2f, height - 24f, paint)
+        }"""
+new_watermark = """        // Add the creation date to the user's phrase, then tile it diagonally
+        // across the whole collage at 70% opacity.
+        val dateStamp = SimpleDateFormat("yyMMdd", Locale.KOREA).format(Date())
+        val watermarkText = listOf(dateStamp, watermark.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        if (watermarkText.isNotBlank()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.DKGRAY
+                alpha = (255 * 0.70f).toInt()
+                textSize = 28f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                textAlign = Paint.Align.LEFT
+            }
+            val stepX = (paint.measureText(watermarkText) + 110f).coerceAtLeast(240f)
+            val stepY = 145f
+            canvas.save()
+            canvas.rotate(-25f, width / 2f, height / 2f)
+            var y = -height.toFloat()
+            while (y < height * 2f) {
+                var x = -width.toFloat()
+                while (x < width * 2f) {
+                    canvas.drawText(watermarkText, x, y, paint)
+                    x += stepX
+                }
+                y += stepY
+            }
+            canvas.restore()
+        }"""
+if old_watermark not in s:
+    raise SystemExit("watermark drawing block not found")
+s = s.replace(old_watermark, new_watermark, 1)
+p.write_text(s)
+print("Local nickname persistence and diagonal watermark patch applied")
