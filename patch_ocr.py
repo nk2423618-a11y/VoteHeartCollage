@@ -105,18 +105,17 @@ mask = r'''    private fun maskText(bitmap: Bitmap, text: Text, names: List<Stri
         for (block in text.textBlocks) {
             for (line in block.lines) {
                 val lineText = line.text
-                val nicknameFound = names.any { name ->
-                    name.isNotBlank() && lineText.contains(name, ignoreCase = true)
-                }
-                if (nicknameFound) {
-                    line.boundingBox?.let { drawSticker(canvas, sticker, it, output.width, output.height) }
-                    continue
-                }
+                // Never mask an entire OCR line just because it contains a nickname.
+                // Mask only the individual OCR element when its text exactly matches
+                // a nickname entered by the user. If OCR splits a nickname into
+                // multiple elements, leave it for manual review rather than hiding
+                // unrelated neighboring words.
                 var maskedAnyElement = false
                 for (element in line.elements) {
                     val hasNumber = containsNumber.matches(element.text)
+                    val elementText = element.text.trim()
                     val hasNickname = names.any { name ->
-                        name.isNotBlank() && element.text.contains(name, ignoreCase = true)
+                        name.isNotBlank() && elementText.equals(name.trim(), ignoreCase = true)
                     }
                     if (hasNumber || hasNickname) {
                         element.boundingBox?.let {
